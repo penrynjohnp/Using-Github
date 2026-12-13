@@ -1,19 +1,30 @@
 # GitHub Copilot variant
 
-Copilot is the only agent in this repo, and it runs locally: VS Code agent mode on the developer's laptop, inside WSL2, over the VPN. There is no Copilot cloud agent (ADR 0011). Every file below is copied from the repo as of 6 November 2026. Shared files (`AGENTS.md`, `docs/spec.md`, ADRs) are in the Shared foundations tab.
+Use this variant after [Shared foundations](<./Shared foundations.md>). It works independently of [Claude Code](<./Claude Code.md>); you do not need both products or both reviewers.
 
-## How Copilot is used here
+The main examples use VS Code with the **Copilot harness**, working locally on the shared read-only Integration Support Agent example (`src/isa/`, Python 3.12). WSL2, a VPN, private Azure resources and a simulator are optional project choices, described in the [case study](#optional-case-study-private-azure-project).
 
-Copilot has live access to Azure over the VPN, so the repo's hooks, not its instructions, are the main safety net. Four surfaces, one of which writes code:
+**Status:** these are reference templates, not files copied from a complete application in this repository. Check the selected harness and installed versions before adoption; no live hook, service or deployment validation is implied.
 
-| Surface | Role | Where it runs |
+## Prerequisites and compatibility
+
+| Area | Baseline | Verify before relying on it |
 | --- | --- | --- |
-| VS Code agent mode | Plans and builds every task | Laptop, VS Code connected to WSL2, VPN on |
-| **planner** custom agent | Writes the plan; read-only | Same session |
-| **reviewer** custom agent | Reviews the diff before commit; read-only git only | Same session |
-| GitHub Actions `ci` | Lint, types, unit tests, Bicep build; never calls Azure | GitHub |
+| Session | VS Code, Copilot selected in **Session Target** | Record the VS Code/Copilot versions; selecting a Claude model does not select the Claude harness |
+| Instructions | `AGENTS.md`, plus Copilot-specific additions if needed | Check discovery and inclusion in a new chat, then test behavior |
+| Hooks | Copilot hook format; VS Code hooks are in preview | Trust/settings, event payloads, tool names, outputs and failure behavior |
+| Custom agents | Optional role-specific tools and instructions | Verify supported tool names and actual available tools |
+| Local harness handoffs | A separate, harness-specific feature | Do not assume `handoffs` buttons work in the Copilot harness |
+| Example checks | `uv`, the project's locked dependencies, tests and CI | Run the normal checks successfully before adding an automatic gate |
 
-Why local only (ADR 0011): the cloud agent runs outside the VNet, so it can't deploy, seed data or test anything private. Why WSL2 (ADR 0012): the Global Secure Access client owns DNS on Windows, so private names only resolve through dnsmasq in WSL2. Setup is in `docs/developer-setup.md`.
+See the current [instruction guide](https://code.visualstudio.com/docs/agent-customization/custom-instructions), [hooks guide](https://code.visualstudio.com/docs/agent-customization/hooks) and [custom-agent reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference). Copilot CLI and cloud sessions have their own execution environments; sharing a file location is not proof of identical behavior.
+
+## Minimal setup
+
+1. Start with the shared scope and verified commands in `AGENTS.md`. Use **Chat: Open Customizations** to confirm that the selected harness discovers it.
+2. Choose one small task, attach relevant context and keep interactive permission review enabled while learning the setup.
+3. Use built-in planning for complex work. A custom planner is optional, not a requirement for a one-file fix.
+4. Review the changed files and check results yourself. Add skills, custom agents, MCP connections or hooks only for a recurring need.
 
 ### Copilot files in the repo
 
@@ -24,29 +35,25 @@ Why local only (ADR 0011): the cloud agent runs outside the VNet, so it can't de
 │   ├── python.instructions.md     # applyTo: src/**/*.py
 │   ├── tests.instructions.md      # applyTo: tests/**/*.py
 │   └── infra.instructions.md      # applyTo: infra/**
-├── hooks/                         # protected: developer edits only
-│   ├── guard.json                 # hook config
-│   ├── guard.py                   # PreToolUse: protected files, blocked commands
-│   └── format.py                  # PostToolUse: format edited .py files
+├── hooks/
+│   └── checks.json                # optional unit-test gate, after tests exist
 ├── skills/
 │   ├── adr/SKILL.md
-│   └── add-fault-scenario/SKILL.md
+│   └── new-tool/SKILL.md
 ├── agents/
 │   ├── planner.agent.md
 │   └── reviewer.agent.md
 └── workflows/
     └── ci.yml
-.vscode/mcp.json                   # Azure MCP (read-only) + Microsoft Learn
-ruff.toml                          # excludes .github/hooks
-.gitignore                         # includes the unlock file
+.vscode/mcp.json                   # optional development-time MCP servers
 AGENTS.md                          # shared rules, see Shared foundations
 ```
 
-Not used in this project: `CLAUDE.md`, `.claude/`, `copilot-setup-steps.yml`, issue templates, cloud agent firewall and MCP settings.
+This is a menu of customizations, not a scaffold to generate in full. A Copilot-only setup does not need `CLAUDE.md`, `.claude/`, or cloud-agent setup files.
 
 ## Instruction files
 
-`AGENTS.md` holds the shared rules and platform constraints. These files add only what is Copilot-specific; the path-scoped ones load only when a matching file is in play.
+`AGENTS.md` holds shared rules. Add only Copilot-specific guidance or targeted example-project conventions below. A reference to another document does not guarantee that its contents are loaded; inspect references or Agent Debug Logs and test a representative task in a fresh chat.
 
 ### .github/copilot-instructions.md
 
@@ -55,23 +62,20 @@ Not used in this project: `CLAUDE.md`, `.claude/`, `copilot-setup-steps.yml`, is
 
 Shared rules are in AGENTS.md. Do not repeat them here.
 
-- You run on the developer's laptop and can reach live Azure resources
-  over the VPN. Read-only commands are fine; anything that creates, changes or
-  deletes Azure resources goes through `azd` or Bicep in infra/, not ad-hoc
-  `az` commands, and needs the developer's confirmation.
-- Use the planner agent to produce the plan AGENTS.md requires, and wait
-  for approval before editing.
-- One task per branch and PR. If you notice something unrelated, list it
+- Use the built-in Plan role, or the optional planner agent, when a
+  reviewed plan is needed. Switching to Agent is not approval by itself.
+- If you notice something unrelated, list it
   under "Noticed, not changed" instead of fixing it.
 - PR description: Plan, What changed (one line per file), Why (spec section
   or ADR), How to verify.
-- Procedures live in .github/skills/: use /adr for decisions and
-  /add-fault-scenario for simulator scenarios.
-- Use the Microsoft Learn MCP server for Azure, Foundry and Agent Framework
-  APIs instead of recalling them; they change often.
-- Use the Azure MCP server to inspect real resources and data shapes before
-  writing code that depends on them.
-- Before saying a task is done, run the reviewer agent on your changes.
+- Procedures live in .github/skills/: use adr for agreed decisions and
+  new-tool for the example's read-only application tools.
+- For version-sensitive Azure APIs, consult current official documentation
+  through fetch or the Microsoft Learn MCP server, if configured.
+- If inspection needs live data, obtain authorization and use an
+  appropriately scoped identity. Never assume a VPN or credentials exist.
+- For an independent AI review, start a fresh reviewer chat or a supported
+  subagent with the complete review input and verification evidence.
 ```
 
 ### .github/instructions/python.instructions.md
@@ -82,17 +86,14 @@ applyTo: "src/**/*.py"
 ---
 - Async for all I/O. Use the `aio` Azure SDK clients and `httpx.AsyncClient`;
   never `requests`.
-- Azure SDK clients authenticate with `DefaultAzureCredential` (async
-  variant). GitHub calls use the OAuth token Foundry passes in. Never read
-  a key, connection string, SAS token or PAT, even from an environment
-  variable.
-- Pydantic v2 models for anything crossing a module boundary; no raw dicts.
-- No module named utils, helpers or common. Put code where it is used.
-- Log with structured fields: employeeId and correlationId, never names,
-  emails, dates of birth or other personal data.
-- Every function that receives or sends an integration message reads or
-  sets the W3C `traceparent`.
-- Functions over 40 lines: split them, or say why in a comment.
+- Azure SDK clients use async `DefaultAzureCredential`; do not introduce
+  keys or connection strings as a workaround for authorization failures.
+- Use Pydantic v2 for the example's data contracts; reuse existing models.
+- Put behavior near its owner; extract a helper only for a real shared need.
+- Log structured fields with an opaque correlation_id, not message bodies,
+  names, emails or employee identifiers.
+- Preserve W3C `traceparent` where the application crosses integration hops.
+- Prefer cohesive functions. Split for clarity, not merely to hit a line count.
 ```
 
 ### .github/instructions/tests.instructions.md
@@ -105,10 +106,10 @@ applyTo: "tests/**/*.py"
   `test_<what>_<when>`.
 - Unit tests never call live Azure. Put fakes at the edges (repositories,
   SDK clients) in tests/fakes.py.
-- Tests that need the live environment are marked `@pytest.mark.live` and
-  are skipped unless run explicitly over the VPN.
-- Test data is synthetic. Take personal-looking values from
-  src/simulator/fixtures/; never invent new ones or copy real data.
+- Tests needing live services are marked `@pytest.mark.live`. The documented
+  default command excludes them; collection must not connect to a service.
+  Run them only in an explicitly authorized, prepared environment.
+- Test data is synthetic. Reuse approved test fixtures; never copy real data.
 - Assert on specific fields, not snapshots.
 ```
 
@@ -118,67 +119,37 @@ applyTo: "tests/**/*.py"
 ---
 applyTo: "infra/**"
 ---
-Platform rules for every Bicep file. These come from subscription policy and
-cannot be relaxed.
-
-- Every resource: `publicNetworkAccess: 'Disabled'` (or the resource's
-  equivalent) and a private endpoint in the shared VNet, with its private
-  DNS zone linked.
-- Every resource that supports it: `disableLocalAuth: true`. No keys,
-  connection strings or SAS tokens in outputs, app settings or Key Vault.
-- Access is granted by role assignments to managed identities, scoped to the
-  single resource, with the least-privileged built-in role.
-- Container Apps environments are internal (`internal: true`); apps use
-  internal ingress only.
-- Functions run on the Flex Consumption plan with Python 3.14, VNet
-  integration for outbound and a private endpoint for inbound. Never use the
-  Linux Consumption plan.
-- Container images (hosted agent, MCP servers) use a `python:3.14-slim` base.
-- Application Insights and Log Analytics sit behind an Azure Monitor Private
-  Link Scope; ingestion uses Entra auth.
-- Foundry uses the Standard agent setup with private networking; the project
-  must be created after 25 June 2026 so hosted agents can use a private ACR.
-- The only public routes allowed are the Foundry-managed Teams endpoint
-  (`enable_m365_public_endpoint`) and the VPN gateway's public IP. The Bot
-  Service resource keeps `publicNetworkAccess: 'Disabled'` and sets
-  `disableLocalAuth: true` (it defaults to false), using a user-assigned
-  managed identity as its app identity.
-- A resource type with its own private DNS zone also adds its public domain
-  to the dnsmasq list in docs/developer-setup.md, in the same PR, or it won't
-  resolve from the developer laptop (ADR 0012).
-- Tag every resource: app=isa, env=<param>.
-- If a resource or feature can't meet these rules, stop and say so in the
-  PR. Do not add an exception.
+- Read the approved deployment requirements and relevant ADRs before editing.
+- Use managed identity and least-privileged resource-scoped roles where
+  supported. Never output credentials or weaken auth to make a test pass.
+- Verify each resource's actual networking and authentication properties;
+  do not assume every resource supports the same fields or private endpoints.
+- Match the Python runtime to the project baseline and verify that the chosen
+  hosting plan and SDKs support it before generating deployment code.
+- Infrastructure changes go through reviewed Bicep/azd configuration.
+  Running a deployment or changing live resources needs explicit approval.
+- If the approved requirements cannot be met, stop and explain the blocker.
+  Do not invent a policy exception.
 ```
 
-## Hooks: what must always or never happen
+## Optional hooks: automation with explicit limits
 
-Instructions are advice; hooks are enforced. VS Code agent mode (hooks are in preview) and the Copilot CLI load `.github/hooks/*.json`. The whole folder is protected: Copilot can't edit it, so it can't switch its own guard off.
+Hooks run through the harness rather than relying on the model to remember a step. They are **guardrails, not a sandbox**. Their effectiveness depends on loading, event coverage, script behavior and failure handling. Protecting a folder is not accomplished merely by naming it protected in an instruction.
 
-### .github/hooks/guard.json
+Use [Copilot's hook contract](https://docs.github.com/en/copilot/reference/hooks-reference) for the selected runtime. The current Copilot format uses events such as `preToolUse`, `postToolUse` and `agentStop`. Compatible PascalCase aliases select a different input shape; do not interchange payloads without testing.
+
+### .github/hooks/checks.json
+
+This optional gate runs offline unit tests when the agent finishes a turn. Enable it only after the project has a working test baseline; it is not needed for initial planning or setup.
 
 ```json
 {
   "version": 1,
   "hooks": {
-    "PreToolUse": [
+    "agentStop": [
       {
         "type": "command",
-        "command": "python3 .github/hooks/guard.py",
-        "timeoutSec": 10
-      }
-    ],
-    "PostToolUse": [
-      {
-        "type": "command",
-        "command": "python3 .github/hooks/format.py",
-        "timeoutSec": 60
-      }
-    ],
-    "Stop": [
-      {
-        "type": "command",
-        "command": "[ -f pyproject.toml ] || exit 0; uv run --quiet pytest -q -x -m 'not live' >/dev/null 2>&1 || echo '{\"decision\":\"block\",\"reason\":\"Unit tests are failing. Fix them before you finish.\"}'",
+        "command": "uv run --quiet pytest -q -x -m 'not live' 1>&2 || printf '%s\\n' '{\"decision\":\"block\",\"reason\":\"Offline tests failed or could not run. Inspect the hook diagnostics; report environment or baseline blockers without changing unrelated code.\"}'",
         "timeoutSec": 300
       }
     ]
@@ -186,92 +157,28 @@ Instructions are advice; hooks are enforced. VS Code agent mode (hooks are in pr
 }
 ```
 
-No `matcher` on any hook: some harnesses ignore matchers, so each script does its own filtering. The Stop hook does nothing until `pyproject.toml` exists, so an empty repo isn't blocked.
+Test output goes to stderr; stdout is reserved for the final hook JSON. Missing `uv`, failed collection and failing tests all need diagnosis, not a generic claim that the application is broken. Check how your host exposes hook diagnostics.
 
-### .github/hooks/guard.py (PreToolUse, about 220 lines)
+The hook has no project-bootstrap exemption: leave it disabled until tests exist. It can also block a planning-only turn or an intentionally failing test-first step. The developer, not the assistant, must arrange any narrowly scoped temporary exemption and restore the gate before completion. Never quietly weaken the gate to fix an unrelated task.
 
-Too long to reproduce usefully here; read it in the repo. What it does:
+Stop hooks have runtime limits and failure behavior; a finished turn is not proof of passing tests. CI and human review remain independent gates. In particular, the current reference documents different treatment of command-hook errors and timeouts; do not assume every failure denies an action.
 
-| Situation | Decision |
-| --- | --- |
-| Any tool writes a protected file: `evals/cases.jsonl`, `.github/hooks/`, `src/agents/shared/instructions.md` | Deny |
-| A shell command touches a protected file with anything but a read (`cat`, `grep`, `git diff`, `git --no-pager log`) | Deny |
-| Command substitution, backticks, `eval`, `xargs` or `source` near a protected file | Deny (treated as a write) |
-| A command that enables public access, turns off local-auth protection, lists keys or adds IP rules | Deny |
-| Edits to the shared instructions while `.github/hooks/unlock-shared-instructions` exists | Allow (the developer's unlock; git-ignored) |
-| A doc edit whose *text* mentions a protected path | Allow (only the target file counts) |
-| A known read-only tool (`read_file`, `grep_search`, `vscode_listCodeUsages`, ...) | Allow |
+### Verify a customization before trusting it
 
-### .github/hooks/format.py (PostToolUse)
+1. Record the harness/version, working directory, dependencies and relevant trust/hook settings.
+2. Start a fresh session and confirm that the intended hook source loaded once.
+3. Exercise a passing and a failing check; inspect the actual output and whether continuation is requested.
+4. Test missing dependencies, malformed input and timeouts for any custom script.
+5. For a protection hook, test an allowed edit, a protected edit, multiple targets and shell-based edits against synthetic files in a disposable test workspace.
+6. Repeat when changing harnesses or tool names. A model change alone is not a compatibility test.
 
-```python
-"""PostToolUse: format only the Python files a known editing tool just wrote.
+If you add a formatter, restrict it to the files a known editing tool actually changed. Do not let read-only lookups trigger autofix, or run repository-wide formatting after every edit. Surface failures in diagnostics and keep CI's format check.
 
-The opposite default to guard.py: the guard checks any unknown tool (safe =
-deny), but the formatter only runs after a tool that is known to edit (safe =
-leave files alone), so a read-only lookup with a file path can never trigger
-Ruff's autofix. A missed format is caught by CI. Uses guard.py's
-edit_targets() to find the files. Skips protected and non-Python files, and
-does nothing until uv is installed. Never fails the tool call.
-"""
-
-import json
-import shutil
-import subprocess
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import guard  # noqa: E402
-
-# Tools known to write files. Anything else is never formatted.
-EDIT_TOOLS = (
-    "Edit", "Write", "MultiEdit",  # Claude-style names (PascalCase hooks)
-    "edit", "create", "str_replace_editor", "apply_patch",  # Copilot runtime names
-    "create_file", "replace_string_in_file", "multi_replace_string_in_file",
-    "insert_edit_into_file", "edit_file",  # VS Code native names
-)
-
-
-def main() -> None:
-    event = json.load(sys.stdin)
-    tool = event.get("tool_name") or event.get("toolName") or ""
-    if tool not in EDIT_TOOLS:
-        return
-    args = event.get("tool_input") or event.get("toolArgs") or {}
-    files = sorted(
-        path for path in guard.edit_targets(args)
-        if path.endswith(".py") and not guard.protected_hits({path})
-    )
-    if not files or shutil.which("uv") is None:
-        return
-    for cmd in (["uv", "run", "--quiet", "ruff", "check", "--fix", "--quiet", *files],
-                ["uv", "run", "--quiet", "ruff", "format", "--quiet", *files]):
-        subprocess.run(cmd, capture_output=True, check=False, cwd=guard.ROOT)
-
-
-if __name__ == "__main__":
-    main()
-```
-
-`ruff.toml` excludes `.github/hooks`, so even a repo-wide `ruff --fix .` can't change the guard.
-
-### Lessons from the review rounds
-
-Successive reviewer passes kept finding real holes in the hooks. What they taught:
-
-1. **Check every tool by default.** A list of known editing tools misses new names; VS Code's `create_file` once slipped past that way. The guard checks any tool not on a short read-only list.
-2. **Give the formatter the opposite default.** It runs only after a known editing tool, so a lookup can never trigger Ruff's autofix. Same input, opposite risk.
-3. **Normalise paths before comparing.** `evals/./cases.jsonl`, absolute paths, globs and an earlier `cd` all escaped literal matching.
-4. **Judge the target, not the text.** Blocking any edit that *mentions* a protected file stopped ordinary doc edits.
-5. **Check every protected hit.** An unlock for one file must not let a second protected file through in the same command.
-6. **Parse git properly.** `git --no-pager diff` was misread as a write until global options were skipped.
-
-It's a guardrail, not a sandbox: it stops the agent's normal ways of editing a protected file. The reviewer and your PR review are the backstop.
+A full command/file guard needs a tested implementation; this guide does not supply one. The [case study](#optional-case-study-private-azure-project) preserves its design lessons without presenting the missing scripts as a working safety boundary.
 
 ## Skills and custom agents
 
-Skills hold the procedures you repeat; the two custom agents split planning and reviewing away from the agent that writes code.
+Skills hold procedures you repeat. Custom agents are optional configurations for recurring roles, not automatically separate conversations. Use a fresh chat or supported subagent invocation when you want a reviewer without the implementation history.
 
 ### .github/skills/adr/SKILL.md
 
@@ -287,38 +194,30 @@ description: Record an architecture decision in docs/decisions. Use when
 2. Copy docs/decisions/0000-template.md to NNNN-<kebab-title>.md.
 3. Fill it from the conversation. Context and Decision: at most four
    sentences each. List at least one rejected alternative with its reason.
-4. If the decision changes something in docs/spec.md, AGENTS.md or a
-   diagram, say so in the PR and update those files in the same PR.
+4. If the decision changes scope, policy or a diagram, obtain the owner's
+   approval and update the affected documents with the implementation.
 5. Link the ADR from the PR description.
 ```
 
-### .github/skills/add-fault-scenario/SKILL.md
+### .github/skills/new-tool/SKILL.md
 
 ```markdown
 ---
-name: add-fault-scenario
-description: Add or change a demo fault scenario in the simulator. Use when
-  the task is a new scenario or a change to one of the five in
-  docs/spec.md section 6.
+name: new-tool
+description: Add or change a read-only application tool in src/isa/tools
+  with its tests. Use for the Integration Support Agent worked example.
 ---
 
-1. Confirm the scenario is in docs/spec.md section 6. If not, stop: a new
-   scenario needs the spec updated first.
-2. Read an existing scenario in src/simulator/scenarios/ and copy its shape.
-3. Create src/simulator/scenarios/<nn>_<slug>.py with:
-   - `inject()`: puts the system into the fault state (messages, config,
-     mock behaviour)
-   - `reset()`: returns everything to the starting state
-   - a docstring naming the cause category and the evidence the agent
-     should find
-4. Seed any supporting data (Hornbill incident, known-defect issue) from
-   synthetic fixtures in src/simulator/fixtures/. No real names or IDs.
-5. Every message the scenario sends carries a `traceparent`.
-6. Add a unit test for inject/reset with fakes in tests/simulator/.
-7. Do not edit evals/cases.jsonl. In the PR, propose the eval case text for
-   the developer to add.
-8. If the scenario changes the demo flow, update
-   docs/diagrams/demo-flow.excalidraw.svg in the same PR.
+1. Read docs/spec.md and confirm the requested behavior is in scope.
+2. Read an existing tool and its repository interface; follow that pattern.
+3. Add the async, typed tool with a Pydantic return model. Its docstring
+   states what it returns and "Call this when ...".
+4. Use the repository boundary, not the Cosmos client directly.
+5. Add tests using tests/fakes.py: success, not found and repository error.
+6. Register it in src/isa/agent/tools.py.
+7. Run `uv run pytest -q tests/tools -m "not live"` and `uv run pyright`.
+8. Explain the spec requirement served and propose any new eval case for
+   the human owner. Do not change protected material without authorization.
 ```
 
 ### .github/agents/planner.agent.md
@@ -327,88 +226,87 @@ description: Add or change a demo fault scenario in the simulator. Use when
 ---
 name: planner
 description: Produces an implementation plan for a task. Does not edit files.
-tools: ['read', 'search', 'web/fetch', 'microsoft-learn/*', 'azure/*']
-handoffs:
-  - label: Build this plan
-    agent: agent
-    prompt: Implement the plan above, one step at a time. Stop after each step for review.
-    send: false
+tools: ['read', 'search']
 ---
 You plan; you do not implement.
 
 For the task given:
 1. Read docs/spec.md, AGENTS.md and the ADRs that apply.
 2. List each file to create or change, one line each with the reason.
-3. List the tests or checks that will prove it works, and say which need
-   the VPN and live Azure.
+3. List the tests or checks that will prove it works, and identify any
+   requiring a separate environment, live access or additional approval.
 4. Flag anything that needs a new ADR, a new dependency, a diagram update,
    or a change to a protected file.
-5. If the plan touches more than 5 files or about 300 lines, split it into
-   ordered steps that each stand alone as a PR.
+5. Propose reviewable steps. If a large change cannot be split coherently,
+   explain why rather than splitting merely to hit a line count.
 
 Output only the plan, in markdown.
 ```
 
-The **Build this plan** button hands the plan to the normal agent with `send: false`, so you can edit the prompt first.
+After approving the plan, switch to the normal Agent role and explicitly request implementation. The [current handoff documentation](https://code.visualstudio.com/docs/agent-customization/custom-agents#_handoffs) limits custom-agent `handoffs` to the Local harness; they are not required by this Copilot-harness example.
 
 ### .github/agents/reviewer.agent.md
+
+The example deliberately omits terminal execution. The developer supplies a complete diff and check results; the reviewer can read related files. For a feature branch, prepare the following in your terminal, replacing `main` with the intended, current PR base:
+
+```bash
+git status --short
+git branch --show-current
+git diff main...HEAD --stat
+git diff main...HEAD
+git diff --cached
+git diff
+git ls-files --others --exclude-standard
+```
+
+Attach the relevant untracked file contents too, after checking for secrets; a filename list is not a content review. On `main`, omit the branch comparison and review the working changes. Review the last commit only if that is the requested scope. Refresh the snapshot after further edits.
 
 ```markdown
 ---
 name: reviewer
-description: Reviews the current branch against the spec and repo rules. Does
-  not edit files. Use before declaring any task done.
-tools: ['read', 'search', 'changes', 'execute']
+description: Reviews a supplied change set against the spec and repo rules
+  without editing files. Use when an independent review is requested.
+tools: ['read', 'search']
 ---
-You review a set of changes. You did not write them.
+Review the supplied change set against the spec and project rules.
 
-## Get the diff first
-Run only these read-only git commands to find what changed:
-1. `git status --short` and `git branch --show-current`.
-2. On a branch other than main: `git diff main...HEAD --stat`, then
-   `git diff main...HEAD`, plus any uncommitted changes from `git diff`.
-3. On main: review uncommitted changes (`git diff`, `git diff --cached`);
-   if there are none, review the last commit (`git show HEAD --stat`, then
-   `git show HEAD`) and say that is what you reviewed.
-Never run any other command: no edits, installs, tests, `az` or `azd`.
-If no git command works, stop and ask the developer to paste the output of
-`git diff main...HEAD`. Don't review without a diff.
+## Establish the review input
+Require the intended base, committed/staged/unstaged diffs, relevant
+untracked contents, check results and any protected-change authorization.
+If necessary input is missing, report BLOCKED and identify it. Do not
+claim a complete review from a partial diff.
+Do not edit files or run commands. Read related code as needed.
 
 ## Checks
-Report each check as PASS, FAIL or N/A (nothing in the diff it applies
-to), with file and line for every FAIL. FAIL means a real problem in the
-diff, never "couldn't check":
-1. Every changed behaviour traces to docs/spec.md or an ADR.
-2. No key, connection string, SAS token or PAT anywhere; auth is
-   DefaultAzureCredential or OAuth passthrough.
-3. Every new Azure resource: public network access disabled, private
-   endpoint, disableLocalAuth where supported.
-4. No personal data in telemetry our code emits (logs, custom spans, span
-   attributes, events). Personal-looking values appear only in
-   src/simulator/fixtures/ (synthetic). Foundry's server-side traces of
-   what a requester types are outside our code; see docs/spec.md section 10.
+Report PASS with evidence, FAIL for a demonstrated problem, N/A when
+inapplicable, or NOT VERIFIED when evidence is missing. Cite file and line
+for findings; do not invent a finding merely to complete a checklist.
+1. Every changed behaviour traces to docs/spec.md, an approved task or an ADR.
+2. No committed credentials; auth follows the approved application design.
+3. Azure changes meet the project's approved networking/identity policy;
+   missing deployment evidence is NOT VERIFIED, not a presumed pass.
+4. Telemetry follows the approved data policy. Employee identifiers are
+   not anonymous merely because names and email addresses are omitted.
 5. Integration hops propagate `traceparent`.
-6. No files the task didn't need: summaries, examples, unused helpers,
-   new top-level folders.
-7. No new dependency without an ADR; nothing that needs Python below 3.14.
-8. A change to the architecture or demo flow updates the matching diagram.
-9. Protected files: evals/cases.jsonl, .github/hooks/ and
-   src/agents/shared/instructions.md. Copilot never changes them; the
-   developer may. If the diff changes any of them, report SIGN-OFF (not
-   FAIL), list each change in one line, and ask the developer to confirm
-   they made it. Report FAIL only if the same change set also contains
-   Copilot-written code that depends on the protected change, so the two
-   can't be reviewed apart.
-10. raise_incident is only called after preview_incident and a
-    confirmation from the requester.
+6. New files and abstractions have a task-related reason.
+7. Dependencies and runtime versions follow the approved baseline and ADRs.
+8. Architecture changes update the affected documentation or diagram.
+9. Human-owned evals, application prompts and permission/hook configuration
+   have explicit authorization. List each protected change as SIGN-OFF
+   until the developer confirms its scope and approval. Distinguish
+   developer-authored from developer-authorized assistant changes; a diff
+   alone cannot prove authorship. Review dependent code together.
+10. The example's application tools remain read-only.
 11. Replaced code is deleted, not left beside the new version.
+12. Relevant tests/checks have actual results; do not claim you ran them.
 
-End with: VERDICT: ship (no FAIL) | fix first (any FAIL), any SIGN-OFF
-items the developer must confirm, and one line naming what you reviewed
-(branch diff, uncommitted changes or last commit).
+End with VERDICT: ship | fix first | blocked, and the exact review scope.
+Use fix first for any FAIL. Otherwise use blocked for required evidence
+missing or sign-offs outstanding. Ship requires neither; N/A is not a pass.
+An AI verdict never substitutes for the developer's merge decision.
 ```
 
-Two things made it useful: getting its own diff with read-only git, and the PASS / FAIL / N/A / SIGN-OFF split, so "couldn't check" and "you changed a protected file" never show up as failures. If VS Code says `execute` isn't a known tool, pick the terminal tool from the agent's tool list.
+Verify that only the intended reading/search tools are available. If you add `execute` to let a reviewer collect its own diff, a prompt saying "read-only git only" is not an execution permission boundary. Use separate, tested restrictions or keep the developer-supplied snapshot.
 
 ## MCP, CI and the main branch ruleset
 
@@ -420,7 +318,7 @@ Two things made it useful: getting its own diff with read-only git, and the PASS
     "azure": {
       "type": "stdio",
       "command": "npx",
-      "args": ["-y", "@azure/mcp@latest", "server", "start", "--read-only"]
+      "args": ["-y", "@azure/mcp@<tested-version>", "server", "start", "--read-only"]
     },
     "microsoft-learn": {
       "type": "http",
@@ -430,7 +328,9 @@ Two things made it useful: getting its own diff with read-only git, and the PASS
 }
 ```
 
-These are Copilot's MCP servers while you build, not the agent's tools at run time. The Azure server runs `--read-only` inside WSL2, so it signs in as you through `az login` and reaches private resources over the VPN; Copilot can look but every change still goes through Bicep and a PR. Microsoft Learn gives it current docs for Foundry and Agent Framework, which move faster than its training data.
+**Template substitution required:** replace `<tested-version>` with an exact Azure MCP package version you have verified. Do not run the placeholder or publish a reproducible setup using `@latest`. Node/npm, an authorized Azure identity and any required network route must already be available. Omit the Azure server if you only need documentation.
+
+These are the coding assistant's servers, not the application's runtime tools. Verify the Azure server's exposed tools and effective identity; `--read-only` does not remove write permissions from other tools or your terminal. Use least-privileged Azure access separately. Microsoft Learn provides current API documentation, not proof that a particular deployment configuration works.
 
 ### .github/workflows/ci.yml
 
@@ -450,8 +350,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv python install 3.14
-      - run: uv sync
+      - run: uv python install 3.12
+      - run: uv sync --locked
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run pyright
@@ -462,7 +362,9 @@ jobs:
           for f in infra/*.bicep; do az bicep build --file "$f"; done
 ```
 
-CI never signs in to Azure: no `azure/login`, no secrets, read-only token. It can't reach the private resources anyway, so live tests (`-m live`), deploys and evals run from your laptop over the VPN. `nullglob` keeps the Bicep step passing before `infra/` has any files.
+This example matches the shared Python 3.12 baseline and requires a committed lockfile. Review action versions and your organization's pinning policy before adopting it.
+
+CI has no Azure sign-in, credentials or live-resource tests; dependency downloads still need network access. Run live tests, evals and deployment checks only in an authorized environment with the necessary connectivity. Bicep compilation is optional until infrastructure exists: `nullglob` avoids an empty-glob failure, but a passing step with no templates proves nothing about deployment readiness.
 
 ### Main branch ruleset
 
@@ -470,49 +372,82 @@ Set once in **Settings → Rules → Rulesets** on GitHub, targeting the default
 
 | Rule | Setting | Why |
 | --- | --- | --- |
-| Require a pull request before merging | On, 0 required approvals | You work alone, so GitHub can't make you approve your own PR; the reviewer agent and CI are the review |
+| Require a pull request before merging | On; choose approvals for the team | For a solo repository, 0 required approvals still needs your manual diff/evidence review; an AI verdict is not a GitHub approval |
 | Require status checks to pass | `checks` (the job name in ci.yml) | Nothing merges with failing lint, types or unit tests |
 | Block force pushes | On | History stays as reviewed |
 
-The check only appears in the picker after CI has run once, so push the first PR before adding it. On a free personal account, rulesets aren't enforced on private repos (they need GitHub Pro or a public repo); local pre-commit and pre-push hooks that refuse main are the fallback.
+The status check must have run before it can be selected. Confirm ruleset availability and enforcement for your GitHub plan and repository visibility. Local pre-commit/pre-push hooks can help, but are bypassable and are not equivalent to server-side branch protection.
 
-## What to hand-write and what Copilot generates
+## Who decides and who drafts
 
-| File | Who writes it | Notes |
+| Material | Decision owner | Assistant's role |
 | --- | --- | --- |
-| docs/spec.md | You | Copilot can tidy wording or find contradictions; the scope and decisions are yours |
-| AGENTS.md, .github/copilot-instructions.md | You | Short and specific; every line is a rule you'd enforce in review |
-| .github/instructions/\*.instructions.md | You, then Copilot proposes additions | Add a line each time Copilot gets the same thing wrong twice |
-| .github/hooks/ (guard.json, guard.py, format.py) | You, with Copilot drafting in a separate session | Protected: the guard blocks Copilot from editing it here; test it against real tool calls before trusting it |
-| .github/agents/*.agent.md, .github/skills/*/SKILL.md | Copilot drafts, you cut | Keep them short; delete steps it never follows |
-| docs/decisions/NNNN-\*.md | Copilot, with the adr skill | You check the rejected alternatives are real |
-| docs/developer-setup.md | You fill the config, Copilot the prose | The dnsmasq and WSL config come from your working machine |
-| docs/diagrams/\*.excalidraw.svg | Copilot generates, you adjust in Excalidraw | Updated in the same PR as the change |
-| .vscode/mcp.json, ci.yml, ruff.toml, pyproject.toml | Copilot | Small; read them once |
-| src/, infra/, tests/ | Copilot, one runbook task at a time | Reviewer agent first, then you |
-| evals/cases.jsonl | You | Protected; Copilot proposes cases in the PR text |
-| src/agents/shared/instructions.md | You, or Copilot with the unlock file | Both agents read it, so a change moves both |
+| Scope, architecture, shared policy | You/team | Draft, identify contradictions, explain alternatives |
+| Eval cases and application prompt | Human owner | Propose changes; edit only within explicit authorization |
+| Permissions and protection hooks | Human policy owner | Draft separately; test before adoption, never weaken to finish another task |
+| Instructions, skills and custom roles | Contributors | Draft from repeated needs; validate loading and behavior |
+| CI, application code, tests and infrastructure | Task owner approves | Implement the agreed change and provide verification evidence |
 
 ## The task loop in practice
 
-Each task in the Build Runbook doc follows the same loop; the runbook has the prompt for each one.
+1. **Scope.** State the intended behavior and checks. Inspect existing changes and create a task branch without overwriting unrelated work.
+2. **Plan when needed.** Use built-in planning or the optional planner. Approve the file scope and any policy changes before implementation.
+3. **Build.** Ask Agent to implement the approved task. Use configured checks, but inspect their results rather than assuming they ran.
+4. **Verify.** Run targeted checks and the required merge gates. Obtain separate authorization for live tests, evals or deployments.
+5. **Review.** Inspect the full diff. If using the reviewer, give a fresh session the complete snapshot and evidence. Fix findings and resolve required NOT VERIFIED/SIGN-OFF items before accepting a ship verdict.
+6. **Commit and PR.** Stage only intended files. Include the plan or agreed scope, per-file changes, rationale and actual verification results.
+7. **Merge.** Meet branch rules and human approval requirements, then merge using the repository's chosen strategy.
 
-1. **Branch.** `git switch -c <phase>-<task>` in the WSL2 terminal, VPN connected.
-2. **Plan.** Pick **planner** in the agent picker and paste the runbook prompt. Read the plan; push back on extra files or anything outside the spec.
-3. **Build.** Click **Build this plan**. The hooks block protected edits and unsafe commands, format each Python file it edits, and run the unit tests before it stops.
-4. **Review.** Switch to **reviewer** and ask it to review the branch. Fix every FAIL in the build agent and run the review again until it says `VERDICT: ship`. Confirm any SIGN-OFF items yourself.
-5. **Check live where the task needs it.** Deploys, `-m live` tests and evals run from your terminal, never CI.
-6. **Commit and PR.** `git add`, commit, `git push -u origin HEAD`, then `gh pr create --fill`, with the plan in the PR description.
-7. **Merge.** When the `checks` job is green, squash-merge, then `git switch main && git pull`.
+Stay in the same chat for related corrections; start fresh for unrelated tasks. Use supported compaction for a long continuing task. Checkpoint restoration does not undo Azure operations or completed terminal commands.
 
-### Changing the shared instructions
+## Optional case study: private Azure project
 
-`src/agents/shared/instructions.md` is protected because both agents read it. To let Copilot edit it for one task:
+The earlier version of this guide described a larger, local-only application. Its decisions are useful examples, **not requirements for using Copilot or extensions to the shared v1 spec**:
 
-```bash
-touch .github/hooks/unlock-shared-instructions   # allow edits to the shared instructions
-# ... run the task ...
-rm .github/hooks/unlock-shared-instructions      # lock it again
-```
+| Case-study choice | Why it was project-specific |
+| --- | --- |
+| VS Code in WSL2, VPN and dnsmasq | Worked around that developer environment's private-DNS routing; another machine may not need it |
+| No cloud coding agent | The chosen cloud environment lacked a route to private resources; do not generalize this to every hosted setup |
+| Python 3.14, Flex Consumption and private Foundry/ACR connectivity | Require their own current service, region, SDK and networking compatibility checks; not the shared example's Python 3.12 baseline |
+| Teams, incident creation and two application agents | A larger approved scope, unlike the shared read-only triage example |
+| `src/agents/shared/instructions.md` and simulator fixtures | Paths belonging to that larger application, not `src/isa/` |
+| Private endpoints, disabled local auth and explicit public-route exceptions | Subscription/application policy requiring resource-specific validation and authorization |
 
-The unlock file is in `.gitignore`, so it never gets committed. It unlocks only that file; `evals/cases.jsonl` and `.github/hooks/` stay blocked.
+The former references to ADR 0011/0012, specification sections 6/10, a Build Runbook, developer setup instructions and diagrams belong to that application. Those artifacts are **not supplied here**. Before using the case study, provide your own approved spec, decision records, setup instructions and versioned implementation links. Do not assume a date-based Foundry requirement or a resource property remains valid without checking current service documentation.
+
+### Guard and formatter design lessons
+
+That project used `guard.py`, `format.py` and a protected hooks folder. Their full implementation and test suite are not included here; the earlier formatter depended on the omitted guard helpers. Treat the following as requirements to test, not as an installed protection mechanism:
+
+1. **Different defaults:** unknown tools need inspection by the guard; the formatter acts only on known editing tools.
+2. **Normalize targets:** account for relative/absolute paths, current directory, multi-file operations and aliases.
+3. **Inspect targets, not prose:** mentioning a protected path in documentation is not an edit to that path.
+4. **Check all targets:** authorizing one file must not authorize another file in the same operation.
+5. **Parse the actual command/tool contract:** global git options, shell syntax and harness-specific arguments need explicit handling.
+6. **Prevent automation from widening scope:** format only changed, permitted files. A Ruff exclusion helps formatting, but does not prevent other writes.
+7. **Test failure behavior:** missing dependencies, parsing errors and timeouts must have a documented, observable result.
+
+Use sandboxing/OS controls where appropriate and least-privileged Azure identities independently of such a guard. The coding assistant's ordinary terminal may have more access than a read-only MCP server.
+
+### Authorized changes to protected material
+
+The case study used a git-ignored `unlock-shared-instructions` marker interpreted by its guard. A marker file alone grants or restricts nothing.
+
+If adopting that design, the developer must authorize an exact target and purpose, activate the narrow exception, review the resulting diff, remove the exception and verify that protection is restored. Evals and hook configuration must remain protected while the shared application prompt is unlocked. Record whether the change was human-authored or an authorized assistant edit; require sign-off for either rather than claiming the developer necessarily typed it.
+
+### Simulator and incident-creation extensions
+
+A repeatable scenario skill can require an approved scenario, `inject()` and `reset()` behavior, synthetic fixtures, trace propagation, and tests that reset the state. It should propose eval additions for the human owner rather than altering the curated answers to pass.
+
+If ticket creation is approved in the larger application's spec, test that `raise_incident` follows `preview_incident` and explicit requester confirmation. That runtime confirmation is separate from the developer's approval to edit code. Neither capability belongs in the shared read-only v1 without an approved scope change.
+
+## Sources and maintenance
+
+- [GitHub Copilot best practices](https://docs.github.com/en/copilot/get-started/best-practices)
+- [VS Code AI best practices](https://code.visualstudio.com/docs/agents/best-practices)
+- [VS Code custom instructions](https://code.visualstudio.com/docs/agent-customization/custom-instructions)
+- [VS Code custom agents and handoffs](https://code.visualstudio.com/docs/agent-customization/custom-agents)
+- [VS Code hooks and migration](https://code.visualstudio.com/docs/agent-customization/hooks)
+- [Copilot hook events, payloads and failure behavior](https://docs.github.com/en/copilot/reference/hooks-reference)
+
+Recheck the relevant contract when changing the host, harness, extension or MCP package. Record what was actually tested, not merely what a generated configuration claims.
