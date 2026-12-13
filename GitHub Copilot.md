@@ -2,7 +2,7 @@
 
 Use this variant after [Shared foundations](<./Shared foundations.md>). It works independently of [Claude Code](<./Claude Code.md>); you do not need both products or both reviewers.
 
-The main examples use VS Code with the **Copilot harness**, working locally on the shared read-only Integration Support Agent example (`src/isa/`, Python 3.12). WSL2, a VPN, private Azure resources and a simulator are optional project choices, described in the [case study](#optional-case-study-private-azure-project).
+This guide uses VS Code with the **Copilot harness**. Apply the workflow to your own project, or use the optional [Integration Support Agent scenario](<./Shared foundations.md#optional-illustrative-scenario-integration-support-agent>): supplied, sanitized integration error text, synthetic local incidents, and a suggested next step. No production access or writes are needed. Its Python 3.12 commands and `src/isa/` paths are illustrative conventions.
 
 **Status:** these are reference templates, not files copied from a complete application in this repository. Check the selected harness and installed versions before adoption; no live hook, service or deployment validation is implied.
 
@@ -33,8 +33,7 @@ See the current [instruction guide](https://code.visualstudio.com/docs/agent-cus
 ├── copilot-instructions.md        # Copilot-only working rules
 ├── instructions/
 │   ├── python.instructions.md     # applyTo: src/**/*.py
-│   ├── tests.instructions.md      # applyTo: tests/**/*.py
-│   └── infra.instructions.md      # applyTo: infra/**
+│   └── tests.instructions.md      # applyTo: tests/**/*.py
 ├── hooks/
 │   └── checks.json                # optional unit-test gate, after tests exist
 ├── skills/
@@ -70,8 +69,8 @@ Shared rules are in AGENTS.md. Do not repeat them here.
   or ADR), How to verify.
 - Procedures live in .github/skills/: use adr for agreed decisions and
   new-tool for the example's read-only application tools.
-- For version-sensitive Azure APIs, consult current official documentation
-  through fetch or the Microsoft Learn MCP server, if configured.
+- For version-sensitive APIs, consult current official documentation
+  through fetch or an appropriate documentation MCP server, if configured.
 - If inspection needs live data, obtain authorization and use an
   appropriately scoped identity. Never assume a VPN or credentials exist.
 - For an independent AI review, start a fresh reviewer chat or a supported
@@ -84,15 +83,12 @@ Shared rules are in AGENTS.md. Do not repeat them here.
 ---
 applyTo: "src/**/*.py"
 ---
-- Async for all I/O. Use the `aio` Azure SDK clients and `httpx.AsyncClient`;
-  never `requests`.
-- Azure SDK clients use async `DefaultAzureCredential`; do not introduce
-  keys or connection strings as a workaround for authorization failures.
+- Follow the existing interfaces and I/O style; do not add SDKs or network
+  clients to read the scenario's synthetic local fixtures.
 - Use Pydantic v2 for the example's data contracts; reuse existing models.
 - Put behavior near its owner; extract a helper only for a real shared need.
 - Log structured fields with an opaque correlation_id, not message bodies,
   names, emails or employee identifiers.
-- Preserve W3C `traceparent` where the application crosses integration hops.
 - Prefer cohesive functions. Split for clarity, not merely to hit a line count.
 ```
 
@@ -104,32 +100,13 @@ applyTo: "tests/**/*.py"
 ---
 - pytest with pytest-asyncio. One behaviour per test; name it
   `test_<what>_<when>`.
-- Unit tests never call live Azure. Put fakes at the edges (repositories,
-  SDK clients) in tests/fakes.py.
+- Unit tests never call live services. Put fakes at the repository boundary
+  in tests/fakes.py.
 - Tests needing live services are marked `@pytest.mark.live`. The documented
   default command excludes them; collection must not connect to a service.
   Run them only in an explicitly authorized, prepared environment.
 - Test data is synthetic. Reuse approved test fixtures; never copy real data.
 - Assert on specific fields, not snapshots.
-```
-
-### .github/instructions/infra.instructions.md
-
-```markdown
----
-applyTo: "infra/**"
----
-- Read the approved deployment requirements and relevant ADRs before editing.
-- Use managed identity and least-privileged resource-scoped roles where
-  supported. Never output credentials or weaken auth to make a test pass.
-- Verify each resource's actual networking and authentication properties;
-  do not assume every resource supports the same fields or private endpoints.
-- Match the Python runtime to the project baseline and verify that the chosen
-  hosting plan and SDKs support it before generating deployment code.
-- Infrastructure changes go through reviewed Bicep/azd configuration.
-  Running a deployment or changing live resources needs explicit approval.
-- If the approved requirements cannot be met, stop and explain the blocker.
-  Do not invent a policy exception.
 ```
 
 ## Optional hooks: automation with explicit limits
@@ -205,16 +182,20 @@ description: Record an architecture decision in docs/decisions. Use when
 ---
 name: new-tool
 description: Add or change a read-only application tool in src/isa/tools
-  with its tests. Use for the Integration Support Agent worked example.
+  with its tests. Use for the optional Integration Support Agent scenario.
 ---
 
 1. Read docs/spec.md and confirm the requested behavior is in scope.
 2. Read an existing tool and its repository interface; follow that pattern.
-3. Add the async, typed tool with a Pydantic return model. Its docstring
-   states what it returns and "Call this when ...".
-4. Use the repository boundary, not the Cosmos client directly.
-5. Add tests using tests/fakes.py: success, not found and repository error.
-6. Register it in src/isa/agent/tools.py.
+3. Add or update only the requested tool. Preserve its typed interface and
+   Pydantic result/error contract. For a new tool, follow the existing async
+   pattern; its docstring states what it returns and "Call this when ...".
+4. Use the repository boundary to read synthetic fixtures; no live service
+   calls or dataset writes.
+5. Add or update the tool's tests using tests/fakes.py: cover success,
+   not found and repository error as relevant to the changed behavior.
+6. Register a new tool in src/isa/agent/tools.py; an existing-tool fix does
+   not need a registration change.
 7. Run `uv run pytest -q tests/tools -m "not live"` and `uv run pyright`.
 8. Explain the spec requirement served and propose any new eval case for
    the human owner. Do not change protected material without authorization.
@@ -283,11 +264,12 @@ inapplicable, or NOT VERIFIED when evidence is missing. Cite file and line
 for findings; do not invent a finding merely to complete a checklist.
 1. Every changed behaviour traces to docs/spec.md, an approved task or an ADR.
 2. No committed credentials; auth follows the approved application design.
-3. Azure changes meet the project's approved networking/identity policy;
-   missing deployment evidence is NOT VERIFIED, not a presumed pass.
+3. External-service changes, if any, meet the project's approved access
+   policy. Missing required evidence is NOT VERIFIED, not a presumed pass.
 4. Telemetry follows the approved data policy. Employee identifiers are
    not anonymous merely because names and email addresses are omitted.
-5. Integration hops propagate `traceparent`.
+5. Preserve `traceparent` across integration hops where applicable; the local
+   fixture scenario does not require new integration infrastructure.
 6. New files and abstractions have a task-related reason.
 7. Dependencies and runtime versions follow the approved baseline and ADRs.
 8. Architecture changes update the affected documentation or diagram.
@@ -312,14 +294,11 @@ Verify that only the intended reading/search tools are available. If you add `ex
 
 ### .vscode/mcp.json
 
+MCP is optional and is not needed to search the scenario's local fixtures. This example shows development-time documentation access only:
+
 ```json
 {
   "servers": {
-    "azure": {
-      "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "@azure/mcp@<tested-version>", "server", "start", "--read-only"]
-    },
     "microsoft-learn": {
       "type": "http",
       "url": "https://learn.microsoft.com/api/mcp"
@@ -328,9 +307,7 @@ Verify that only the intended reading/search tools are available. If you add `ex
 }
 ```
 
-**Template substitution required:** replace `<tested-version>` with an exact Azure MCP package version you have verified. Do not run the placeholder or publish a reproducible setup using `@latest`. Node/npm, an authorized Azure identity and any required network route must already be available. Omit the Azure server if you only need documentation.
-
-These are the coding assistant's servers, not the application's runtime tools. Verify the Azure server's exposed tools and effective identity; `--read-only` does not remove write permissions from other tools or your terminal. Use least-privileged Azure access separately. Microsoft Learn provides current API documentation, not proof that a particular deployment configuration works.
+This is the coding assistant's server, not an application runtime tool. Use a documentation source relevant to your stack; Microsoft Learn is just one example. If you need live-resource inspection in a different project, the [case study](#optional-case-study-private-azure-project) shows its separate prerequisites and permissions.
 
 ### .github/workflows/ci.yml
 
@@ -356,15 +333,11 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pyright
       - run: uv run pytest -q -m "not live"
-      - name: Build Bicep
-        run: |
-          shopt -s nullglob
-          for f in infra/*.bicep; do az bicep build --file "$f"; done
 ```
 
 This example matches the shared Python 3.12 baseline and requires a committed lockfile. Review action versions and your organization's pinning policy before adopting it.
 
-CI has no Azure sign-in, credentials or live-resource tests; dependency downloads still need network access. Run live tests, evals and deployment checks only in an authorized environment with the necessary connectivity. Bicep compilation is optional until infrastructure exists: `nullglob` avoids an empty-glob failure, but a passing step with no templates proves nothing about deployment readiness.
+CI checks the code without live-service credentials or deployment steps; dependency downloads still need network access. The optional scenario uses synthetic fixtures. Other projects may need separately authorized integration or deployment checks; a unit-test pass does not stand in for those.
 
 ### Main branch ruleset
 
@@ -398,7 +371,24 @@ The status check must have run before it can be selected. Confirm ruleset availa
 6. **Commit and PR.** Stage only intended files. Include the plan or agreed scope, per-file changes, rationale and actual verification results.
 7. **Merge.** Meet branch rules and human approval requirements, then merge using the repository's chosen strategy.
 
-Stay in the same chat for related corrections; start fresh for unrelated tasks. Use supported compaction for a long continuing task. Checkpoint restoration does not undo Azure operations or completed terminal commands.
+Stay in the same chat for related corrections; start fresh for unrelated tasks. Use supported compaction for a long continuing task. Checkpoint restoration does not undo external-service operations or completed terminal commands.
+
+### Optional illustration: one small change
+
+Assume the scenario already has a lookup tool and tests. Use the same bounded task as the Claude Code guide:
+
+> Add the missing not-found behavior to the existing incident lookup tool.
+> Input is supplied, sanitized integration error text; search only the
+> synthetic incident dataset. Follow the existing result/error contract:
+> report no relevant match rather than inventing an incident or fix.
+> Read the tool, its tests and repository interface first. Change only the
+> tool and its tests; no new dependencies, production access or dataset writes.
+> Run the targeted tests and type check, and report results and limitations.
+
+1. Use planning if the existing result/error contract needs clarification; approve that interpretation before editing.
+2. Ask Agent to make the bounded change. The optional `new-tool` skill can guide the procedure without adding unrelated files.
+3. Run `uv run pytest -q tests/tools -m "not live"` and `uv run pyright`. Check both a matching fixture and no relevant match, without changing the fixture data.
+4. Review the complete diff and evidence, using a fresh reviewer if useful. Preserve the full scenario's [acceptance targets](<./Shared foundations.md#docsspecmd-human-approved>); targeted tests alone do not prove they are met.
 
 ## Optional case study: private Azure project
 
@@ -414,6 +404,47 @@ The earlier version of this guide described a larger, local-only application. It
 | Private endpoints, disabled local auth and explicit public-route exceptions | Subscription/application policy requiring resource-specific validation and authorization |
 
 The former references to ADR 0011/0012, specification sections 6/10, a Build Runbook, developer setup instructions and diagrams belong to that application. Those artifacts are **not supplied here**. Before using the case study, provide your own approved spec, decision records, setup instructions and versioned implementation links. Do not assume a date-based Foundry requirement or a resource property remains valid without checking current service documentation.
+
+### Project-specific infrastructure guidance
+
+Only a project that actually has infrastructure needs an instruction file such as `.github/instructions/infra.instructions.md`; it is not part of the local incident-lookup scenario.
+
+```markdown
+---
+applyTo: "infra/**"
+---
+- Read the approved deployment requirements and relevant ADRs before editing.
+- Use managed identity and least-privileged resource-scoped roles where
+  supported. Never output credentials or weaken auth to make a test pass.
+- Verify each resource's actual networking and authentication properties;
+  do not assume every resource supports the same fields or private endpoints.
+- Match the Python runtime to the project baseline and verify that the chosen
+  hosting plan and SDKs support it before generating deployment code.
+- Infrastructure changes go through reviewed Bicep/azd configuration.
+  Running a deployment or changing live resources needs explicit approval.
+- If the approved requirements cannot be met, stop and explain the blocker.
+  Do not invent a policy exception.
+```
+
+Such a project may add Bicep compilation to CI, but compilation is not deployment validation. Keep live checks and operations separately authorized; neither is needed to follow this guide's core workflow.
+
+### Optional live-resource MCP access
+
+For that separate project, a `.vscode/mcp.json` server entry could look like this:
+
+```json
+{
+  "servers": {
+    "azure": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@azure/mcp@<tested-version>", "server", "start", "--read-only"]
+    }
+  }
+}
+```
+
+Replace `<tested-version>` with an exact package version you have verified; do not run the placeholder or publish a reproducible setup using `@latest`. Node/npm, an authorized Azure identity and any required network route must already be available. Verify exposed tools and effective identity: `--read-only` does not remove write permissions from other tools or your terminal. Use least-privileged Azure access separately. This configuration is not a dependency of the synthetic-data scenario.
 
 ### Guard and formatter design lessons
 

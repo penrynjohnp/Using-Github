@@ -1,8 +1,8 @@
 # Claude Code variant
 
-Use this variant after [Shared foundations](<./Shared foundations.md>). It is a standalone alternative to [GitHub Copilot](<./GitHub Copilot.md>), using the same read-only Integration Support Agent example (`src/isa/`, Python 3.12).
+Use this variant after [Shared foundations](<./Shared foundations.md>). It is a standalone alternative to [GitHub Copilot](<./GitHub Copilot.md>). Apply it to your own project, or use the optional [Integration Support Agent scenario](<./Shared foundations.md#optional-illustrative-scenario-integration-support-agent>): supplied, sanitized integration error text, synthetic local incidents, and a suggested next step. No production access or writes are needed. Its Python 3.12 commands and `src/isa/` paths are illustrative conventions.
 
-**Status:** the snippets are reference templates, not an installed workspace or a verified Azure deployment. Human ownership of scope and policy does not require manually typing every file; Claude can draft material for review.
+**Status:** the snippets are reference templates, not an installed workspace or a complete application. Human ownership of scope and policy does not require manually typing every file; Claude can draft material for review.
 
 ## Prerequisites and minimal setup
 
@@ -74,10 +74,10 @@ See the [Copilot hook reference](https://docs.github.com/en/copilot/reference/ho
   diff and check results, or use the supported built-in review workflow.
 - New read-only application tool: use /new-tool.
   Propose significant decisions; the developer can invoke /adr.
-- If the cosmos MCP server is configured and access is authorized, inspect
-  actual data shapes rather than guessing. Use its read-only identity.
-- For version-sensitive Azure APIs, consult current official documentation
-  through fetch or the configured microsoft-docs MCP server.
+- Inspect the supplied synthetic fixtures and existing interfaces rather
+  than guessing field names. Do not fetch live incident data for the example.
+- For version-sensitive APIs, consult current official documentation
+  through fetch or an appropriate documentation MCP server, if configured.
 ```
 
 The import supplies the shared commands; hooks do not replace the need to know how to run a targeted check. Put personal preferences in a supported local/user file, such as git-ignored `CLAUDE.local.md`, rather than the shared policy.
@@ -104,9 +104,7 @@ This example combines permission rules with an edited-file formatter and an offl
       "Read(./.env)", "Read(./.env.*)",
       "Edit(evals/cases.jsonl)",
       "Edit(src/isa/agent/prompt.md)",
-      "Edit(infra/**)",
       "Edit(.claude/settings.json)",
-      "Bash(az * delete*)", "Bash(azd down*)",
       "Bash(git push --force*)"
     ]
   },
@@ -140,6 +138,8 @@ This example combines permission rules with an edited-file formatter and an offl
 
 Ordinary diagnostics go to stderr, not hidden output. Verify where the host presents them. Hook crash/timeout handling depends on configuration and event; consult the [hook reference](https://code.claude.com/docs/en/hooks) rather than assuming all failures block. For OS-level isolation, review the [sandbox and permission guidance](https://code.claude.com/docs/en/best-practices#limit-access-with-permission-rules-and-the-sandbox).
 
+Other projects may need additional deny rules for infrastructure or live operations. Those are project-specific controls, not setup for this scenario. An authorized developer manages and restores any narrow exception; a local allow does not override a deny, and permission to edit configuration is not permission to deploy it.
+
 ### Verify the controls
 
 In a disposable test workspace, record the host/version and exercise:
@@ -155,13 +155,11 @@ Do not use real secrets as test fixtures. Do not install the example simply beca
 
 ### .mcp.json
 
+MCP is optional and is not needed to search the scenario's local fixtures. This example shows development-time documentation access only:
+
 ```json
 {
   "mcpServers": {
-    "cosmos": {
-      "type": "http",
-      "url": "${COSMOS_MCP_URL}"
-    },
     "microsoft-docs": {
       "type": "http",
       "url": "https://learn.microsoft.com/api/mcp"
@@ -170,7 +168,7 @@ Do not use real secrets as test fixtures. Do not install the example simply beca
 }
 ```
 
-This is optional development-time access, not the application agent's runtime tool configuration. Point `COSMOS_MCP_URL` at an authorized endpoint with a read-only identity and verify its authentication, tool capabilities and network route. Omit that server if none is available; the placeholder is not a provisioned service.
+This is the coding assistant's server, not an application runtime tool. Use a documentation source relevant to your stack; Microsoft Learn is just one example. Any live-data server in another project needs separately verified identity, capabilities and connectivity, not assumptions based on this local scenario.
 
 Use `/mcp` to inspect configured servers, and enable only those needed for the task. Pin and record versions for any locally executed MCP packages. The configuration key is `mcpServers` here, rather than `servers` in VS Code's configuration.
 
@@ -181,23 +179,24 @@ Use `/mcp` to inspect configured servers, and enable only those needed for the t
 ```markdown
 ---
 name: new-tool
-description: Add a new read-only agent tool to src/isa/tools with its test.
-  Use when the task is to add or change an agent tool.
+description: Add or change a read-only application tool in src/isa/tools
+  with its tests. Use for the optional Integration Support Agent scenario.
 ---
 
-1. Read docs/spec.md and confirm the tool is in scope. If not, stop.
-2. Read one existing tool in src/isa/tools/ and copy its shape exactly.
-3. Create src/isa/tools/<tool_name>.py:
-   - async function, fully typed, Pydantic return model
-   - docstring line 1: what it returns
-   - docstring line 2: "Call this when ..." (the agent reads this)
-   - uses a repository from src/isa/repo/, never the Cosmos client directly
-4. Create tests/tools/test_<tool_name>.py using tests/fakes.py.
-   Cover: happy path, not found, repository error.
-5. Register the tool in src/isa/agent/tools.py. Nothing else changes.
-6. Run `uv run pytest -q tests/tools -m "not live"` and `uv run pyright`.
-7. In the PR body: one paragraph on why the tool is needed, citing the
-   spec line it serves.
+1. Read docs/spec.md and confirm the requested behavior is in scope.
+2. Read an existing tool and its repository interface; follow that pattern.
+3. Add or update only the requested tool. Preserve its typed interface and
+   Pydantic result/error contract. For a new tool, follow the existing async
+   pattern; its docstring states what it returns and "Call this when ...".
+4. Use the repository boundary to read synthetic fixtures; no live service
+   calls or dataset writes.
+5. Add or update the tool's tests using tests/fakes.py: cover success,
+   not found and repository error as relevant to the changed behavior.
+6. Register a new tool in src/isa/agent/tools.py; an existing-tool fix does
+   not need a registration change.
+7. Run `uv run pytest -q tests/tools -m "not live"` and `uv run pyright`.
+8. Explain the spec requirement served and propose any new eval case for
+   the human owner. Do not change protected material without authorization.
 ```
 
 ### .claude/skills/adr/SKILL.md
@@ -302,43 +301,24 @@ People own scope, policy, credentials and acceptance. Claude may draft both pros
 | MCP configuration | Approve systems, identity and capabilities | Draft configuration; inspect with `/mcp` |
 | Code, CI and infrastructure | Approve task scope and live operations | Implement and report actual verification evidence |
 
-## Building it, phase by phase
+## Optional illustration: one small change
 
-These phases apply only to the shared worked example. Use the [common task loop](<./Shared foundations.md#the-task-loop-both-variants>) for other work. Parallel or cloud sessions are optional; each needs isolated changes and its own verified environment.
+Use the [common task loop](<./Shared foundations.md#the-task-loop-both-variants>) with any project. For this illustration, assume the scenario already has a lookup tool and tests. Use the same bounded task as the Copilot guide:
 
-### Phase 0: spec and skeleton
+> Add the missing not-found behavior to the existing incident lookup tool.
+> Input is supplied, sanitized integration error text; search only the
+> synthetic incident dataset. Follow the existing result/error contract:
+> report no relevant match rather than inventing an incident or fix.
+> Read the tool, its tests and repository interface first. Change only the
+> tool and its tests; no new dependencies, production access or dataset writes.
+> Run the targeted tests and type check, and report results and limitations.
 
-1. Approve `docs/spec.md` and the human-owned policy in `AGENTS.md`.
-2. Enter plan mode with `/plan` or Shift+Tab: "Read docs/spec.md and AGENTS.md. Propose the minimal package skeleton for src/isa and tests. List every file and why. No code yet."
-3. Cut anything you can't justify, approve, let it create the skeleton.
-4. Use `/adr` for the actual decisions, such as Cosmos for NoSQL and Python with uv. Do not invent rejected alternatives merely to fill the template.
+1. Use `/plan` or the plan permission mode if the existing result/error contract needs clarification; approve that interpretation before editing.
+2. Ask Claude to make the bounded change. `/new-tool` can guide the procedure; a test-writer subagent is optional, not a reason to expand the task.
+3. Run `uv run pytest -q tests/tools -m "not live"` and `uv run pyright`. Check both a matching fixture and no relevant match, without changing the fixture data. If using test-first development, verify the initial failure and subsequent passing result.
+4. Review the complete diff and evidence, using a fresh reviewer if useful. Preserve the full scenario's [acceptance targets](<./Shared foundations.md#docsspecmd-human-approved>); targeted tests alone do not prove they are met.
 
-### Phase 1: data layer
-
-1. With authorized synthetic data and a configured server: "Inspect representative documents with the cosmos MCP server. Propose Pydantic models in src/isa/models. Plan only." Otherwise request a sanitized schema/sample; do not guess.
-2. Approve, then "Implement the models and a repository per container in src/isa/repo, with tests against the emulator."
-3. Run the targeted tests and type checks. If hooks are enabled, inspect their results rather than treating turn completion as proof.
-4. For an independent review, supply the reviewer subagent with the complete snapshot. Fix findings, resolve blockers and sign-offs, and review the PR yourself.
-
-### Phase 2: tools
-
-1. Use test-first development where helpful; verify the initial failure and subsequent passing result.
-2. Run `/new-tool find_similar_incidents`, then other scoped tool tasks. Parallelize only independent work with separate branches/worktrees and accessible dependencies.
-3. Review each complete diff and its evidence. Challenge changes outside the plan rather than accepting an automated verdict.
-
-### Phase 3: agent wiring
-
-1. Approve `src/isa/agent/prompt.md` and the 20 human-curated eval cases. Proposals may be drafted by Claude; protected edits need explicit authorization.
-2. Plan mode: "Wire a Foundry agent using the prompt file and the registered tools. Consult current official SDK documentation, using microsoft-docs if configured."
-3. "Run the evals and summarise failures by cause." Review proposed prompt changes without changing expected answers merely to improve the score.
-
-### Phase 4: hardening
-
-Review the accumulated implementation against the spec, including errors, tracing and unnecessary code. Meet the existing targets: at least 16 correct likely causes out of 20 cases and p95 latency below 15 seconds under the documented measurement conditions. Changing those targets requires an approved spec change.
-
-### Phase 5: deploy
-
-An authorized developer manages any narrowly scoped exception needed to edit infrastructure; a local allow rule does not override a deny. Review and restore the intended policy afterward. Configuring Bicep or CI does not authorize a live deployment. Deployment readiness requires an actual authorized `azd up` check from a prepared clean clone and the relevant service/network checks, not just template compilation.
+There is no database provisioning, hosted-agent wiring or deployment stage in this illustration. Parallel or cloud sessions remain optional tool capabilities, not requirements for this task.
 
 ## Context, maintenance and recovery
 

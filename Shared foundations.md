@@ -2,7 +2,7 @@
 
 Start here, then choose either [GitHub Copilot](<./GitHub Copilot.md>) or [Claude Code](<./Claude Code.md>). Each variant stands alone; using both products is optional.
 
-This is a reusable working guide, not a complete application repository. Paths inside examples describe files you would create in your own project. The examples have not been validated in an installed agent harness or deployed Azure environment.
+This is a reusable working guide, not a complete application repository. Paths inside examples describe files in your own project. You can skip the illustrative scenario and use the [common task loop](#the-task-loop-both-variants) with your own code. The examples have not been validated in an installed agent harness.
 
 Three kinds of guidance are kept distinct:
 
@@ -10,7 +10,7 @@ Three kinds of guidance are kept distinct:
 | --- | --- | --- |
 | General practice | A broadly useful way of working | Give the agent an observable result to verify |
 | Tool-specific behavior | Depends on the product, harness and version | How an instruction file or hook is loaded |
-| Project policy | A choice your team must approve and maintain | Private-only Azure networking or protected eval data |
+| Project policy | A choice your team must approve and maintain | Human-owned eval data or a required review gate |
 
 The [official guidance](#sources) supports the core practices below. It does not prescribe this example's architecture, exact line limits, or a custom agent for every task.
 
@@ -35,60 +35,52 @@ Choose one bounded task in a repository you understand. State the goal, relevant
 For example:
 
 > Add the missing not-found behavior to the existing incident lookup tool.
-> Read its tests and repository interface first. Keep the change to the tool
-> and its tests; no new dependencies. Run the targeted tests and type check,
-> and report the commands, results and anything you could not verify.
+> Input is supplied, sanitized integration error text; search only the
+> synthetic incident dataset. Follow the existing result/error contract:
+> report no relevant match rather than inventing an incident or fix.
+> Read the tool, its tests and repository interface first. Change only the
+> tool and its tests; no new dependencies, production access or dataset writes.
+> Run the targeted tests and type check, and report results and limitations.
 
 Start with project instructions and existing checks. Add a skill for a recurring procedure, a custom role for a recurring job, or a hook for an invariant only when it solves a concrete problem.
 
 **Terminology:** the *coding assistant* edits the repository; the *application agent* is the software being built. Planner and reviewer are development roles. A developer's approval to change code is different from an application's end-user confirmation to perform an action.
 
-## Use case: Integration Support Agent
+## Optional illustrative scenario: Integration Support Agent
 
-The worked example is a Python application agent that helps an integration team triage failed Logic Apps runs and APIM errors. It targets Microsoft Foundry and reads a support knowledge base and incident history from Cosmos DB for NoSQL. Application data access and any runtime MCP integration must be specified separately from the coding assistant's development-time MCP connections.
+Given a supplied, sanitized integration error, find relevant incidents in a synthetic dataset and suggest a next step. This small scenario makes scope, instructions, tests and review concrete; it is not an application architecture or deployment tutorial.
 
-**Example policy, not a tool requirement:** the templates retain Python 3.12 and the `src/isa/` layout. Before adopting them, verify support for the services and SDKs you select, then keep the project manifest, CI and deployment runtime aligned. The optional private-Azure case study in the Copilot guide is a different, larger application.
+**Example conventions, not tool requirements:** the snippets retain Python 3.12 and the `src/isa/` paths so they remain consistent. Substitute your project's language, layout and test commands as needed. No cloud account, database service, MCP server or deployment is needed for this scenario.
 
 **What it does (v1 scope):**
 
-- Takes a failed run ID or an APIM error correlation ID.
-- Looks up similar past incidents and known-fix articles in Cosmos DB.
+- Accepts sanitized error text supplied with the task, not an ID requiring a live lookup.
+- Reads relevant past incidents and known-fix information from synthetic local fixtures.
 - Returns a triage note: likely cause, matching past incidents, suggested next step, confidence.
-- Never changes production resources. Read-only tools only in v1.
+- Does not access production systems or write to the dataset or external systems.
 
-**Out of scope for v1:** auto-remediation, ticket creation, a UI beyond a CLI and an HTTP endpoint behind APIM.
+**Out of scope for v1:** production access, retrieving live failure details, remediation, ticket creation, dataset writes, UI and deployment.
 
-**Build phases** — each phase is a set of small tasks, each task a PR:
+For example, a supplied error could say "Delivery failed: destination timeout." A synthetic incident describes the same symptom and a suggested check. The result cites that fixture as supporting evidence, not proof of the current failure's cause. When nothing relevant matches, it says so rather than inventing a fix.
 
-| Phase | Outcome | Done when |
-| --- | --- | --- |
-| 0. Spec | `docs/spec.md`, first ADRs, repo skeleton | Spec reviewed by a human |
-| 1. Data | Cosmos containers, Pydantic models, seed data | Repository tests pass against the emulator |
-| 2. Tools | Read-only agent tools over the data | Each tool has a unit test and a docstring |
-| 3. Agent | Foundry agent wired to tools, prompt in a versioned file | All 20 eval cases run end to end and results are recorded |
-| 4. Hardening | Evals, tracing, error handling | The spec's correctness and latency targets are met; failure cases are reviewed |
-| 5. Deploy | Bicep, CI, APIM front door | `azd up` works from a clean clone |
-
-These phases describe the worked example, not a prerequisite for using either coding tool. For another scenario, review the scope, layout, commands, identities and acceptance criteria rather than copying them unchanged.
+Both tool guides use the not-found task above to demonstrate the same development loop. The [private-Azure case study](<./GitHub Copilot.md#optional-case-study-private-azure-project>) is separate optional context; its infrastructure and broader application scope are not part of this scenario.
 
 ## Shared foundations: the files both tools read
 
 Own the decisions in `AGENTS.md`, `docs/spec.md` and ADRs. You may ask an assistant to draft or revise them, but approve changes to scope and policy explicitly. Create only the files the current task needs.
 
-### Repository layout
+### Illustrative repository layout
 
 ```
 integration-support-agent/
 ├── AGENTS.md                      # shared rules: build, test, conventions (both tools)
 ├── docs/
 │   ├── spec.md                    # what we are building (human-owned)
-│   ├── architecture.md            # one diagram + component list
-│   └── decisions/                 # ADRs: 0001-cosmos-nosql-not-mongo.md, ...
+│   └── decisions/                 # significant decisions and their rationale
 ├── .github/workflows/ci.yml       # checks, independent of the coding assistant
 ├── src/isa/                       # the agent package
-├── tests/
-├── evals/                         # eval cases (jsonl) + runner
-└── infra/                         # Bicep
+├── tests/                         # includes synthetic fixtures and fakes
+└── evals/                         # eval cases (jsonl) + runner
 ```
 
 Add the selected variant's instruction files and only the customizations you use. The tree is a target layout, not a request to generate every folder at bootstrap.
@@ -105,14 +97,15 @@ Add the selected variant's instruction files and only the customizations you use
 
 A link, file name or installed extension is not proof that instructions loaded or were followed. Test a representative task in a new session and inspect references/tool activity. Changing the language model does not change the harness or its configuration format. Each variant links its current loading reference.
 
-### AGENTS.md (worked-example policy)
+### AGENTS.md (illustrative scenario policy)
 
 ```markdown
 # Integration Support Agent
 
-Example baseline: Python 3.12 agent on Microsoft Foundry that triages failed Logic Apps runs
-and APIM errors. Read docs/spec.md before starting any task. Scope is fixed
-there; do not add features that are not in it.
+Example baseline: Python 3.12 incident lookup using supplied, sanitized
+integration error text and synthetic local fixtures. No production access
+or writes. Read docs/spec.md before starting a task; do not add features
+that are not in it.
 
 ## Commands
 - Install: `uv sync`
@@ -123,18 +116,17 @@ there; do not add features that are not in it.
 - Fix formatting only in the files changed for the task.
 - Type check: `uv run pyright`
 - Evals: `uv run python -m evals.run --cases evals/cases.jsonl`
-- Local Cosmos: `docker compose up cosmos-emulator`
 
 ## Layout
-- src/isa/models/   Pydantic models, one file per container
-- src/isa/repo/     Cosmos data access, no business logic
-- src/isa/tools/    Agent tools, one tool per file, read-only in v1
-- src/isa/agent/    Foundry agent setup; prompt lives in agent/prompt.md
-- tests/            Mirrors src/ layout
+- src/isa/models/   Existing input/result contracts
+- src/isa/repo/     Read-only synthetic dataset access
+- src/isa/tools/    Incident lookup behavior
+- src/isa/agent/    Triage instructions in agent/prompt.md
+- tests/            Mirrors src/ layout; synthetic fixtures and fakes
 
 ## Conventions
-- Async everywhere (azure-cosmos aio client).
-- Azure auth via DefaultAzureCredential. Never commit credentials.
+- Follow the existing interfaces; no new SDKs or network clients for this task.
+- Never commit credentials.
 - Every tool: typed signature, docstring that says when the agent should call it,
   and a unit test with a fake repository.
 - Errors: raise domain errors from src/isa/errors.py; do not return error strings.
@@ -153,13 +145,12 @@ there; do not add features that are not in it.
 - If the spec is unclear, stop and ask. Do not guess.
 
 ## Human approval required
-- infra/ changes require an explicitly scoped infrastructure task.
 - evals/cases.jsonl and src/isa/agent/prompt.md are human-owned.
   Propose changes first; edit only with explicit authorization.
 - Never weaken permission or hook configuration to complete another task.
 ```
 
-These commands assume the example's dependencies, tests, eval runner and emulator configuration exist. Register the `live` pytest marker and keep live setup out of ordinary test collection; a marker alone is not a network boundary. Provisioning development resources is distinct from the application agent's read-only runtime scope.
+These templates assume the named project dependencies, tests and eval runner exist; they are not supplied in this repository. For the bounded task, assume an existing lookup tool and synthetic fixtures, not a new application to scaffold. The commands retain `-m "not live"` for consistency with the hook/CI examples; this scenario needs no live tests. In projects that have them, register the marker and keep live setup out of ordinary test collection; a marker alone is not a network boundary.
 
 ### docs/spec.md (human-approved)
 
@@ -173,21 +164,24 @@ Triage of failed integration runs takes 20-40 min of manual searching.
 Integration support engineers (L2).
 
 ## In scope
-1. Input: Logic Apps run ID or APIM correlation ID.
-2. Find up to 5 similar past incidents (vector + keyword).
-3. Find matching known-fix articles.
-4. Return a triage note (schema in src/isa/models/triage.py).
+1. Input: supplied, sanitized integration error text.
+2. Find up to 5 relevant incidents in a synthetic local dataset.
+3. Use matching known-fix information from those synthetic records.
+4. Return a triage note with likely cause, supporting matches, suggested
+   next step and confidence, following the existing result contract.
+5. Report no relevant match when the dataset does not support a suggestion.
 
 ## Out of scope
-Remediation, ticketing, UI beyond the CLI/HTTP endpoint, and application
-write access to any Azure resource.
+Production access, fetching failure details from run/correlation IDs,
+remediation, ticketing, dataset or external writes, UI and deployment.
 
 ## Acceptance
 - 20 eval cases; >= 16 return the correct likely cause.
 - p95 latency < 15 s.
 
 ## Open questions
-- Which incident history source seeds Cosmos? (owner: project maintainer)
+- Which synthetic fixtures and expected causes are approved for evaluation?
+  (owner: project maintainer)
 ```
 
 Before using the acceptance targets, record the expected cause for each human-curated case, scoring rules, model/configuration and dataset version. Measure end-to-end latency at a declared concurrency, including or excluding cold starts explicitly; record the sample size, repetitions and p95 calculation. The 20 correctness cases alone are not a robust latency benchmark.

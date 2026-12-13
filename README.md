@@ -10,7 +10,7 @@ Read the shared foundations first, then choose the guide for your tool.
 
 | Guide | What it covers |
 | --- | --- |
-| [Shared foundations](<./Shared foundations.md>) | Common principles, a worked example, specifications, architecture decision records, verification and the review workflow |
+| [Shared foundations](<./Shared foundations.md>) | Common principles, an optional illustrative scenario, specifications, architecture decision records, verification and the review workflow |
 | [GitHub Copilot](<./GitHub Copilot.md>) | A standalone VS Code/Copilot workflow using project instructions, optional skills and custom agents, hooks, MCP and CI |
 | [Claude Code](<./Claude Code.md>) | A standalone Claude Code workflow using project memory, permissions, optional hooks, skills and subagents |
 
@@ -25,11 +25,11 @@ The two tool guides are alternatives. You do not need both products, both sets o
 - Distinguish instructions from enforced permissions and other controls.
 - Manage context, recover from mistakes and avoid unrequested scope growth.
 
-## Worked example
+## Optional illustrative scenario
 
-The guides use a Python-based Integration Support Agent targeting Microsoft Foundry. It helps investigate failed Azure Logic Apps runs and APIM errors using incident history and knowledge from Cosmos DB.
+The Integration Support Agent scenario is deliberately small: given a supplied, sanitized integration error, find relevant incidents in a synthetic dataset and suggest a next step. It is **read-only**, with no production access or writes. It does not fetch failure details from a run or correlation ID.
 
-The shared example is **read-only**: it produces triage information, not remediation or tickets. The Copilot guide separately describes a larger private-Azure case study; its networking, simulator and incident-creation choices are not requirements for the shared example or for using Copilot.
+Both tool guides illustrate the same bounded task: handle an incident lookup with no relevant match. Skip the scenario or substitute your own project without changing the general workflow. The [private-Azure case study](<./GitHub Copilot.md#optional-case-study-private-azure-project>) is separate project-specific context, not setup required by the scenario.
 
 ## How to use the guides
 
