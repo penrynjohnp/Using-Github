@@ -43,3 +43,13 @@ Both tool guides illustrate the same bounded task: handle an incident lookup wit
 This is a documentation repository, not a ready-to-deploy application or an installed agent configuration. Application paths and configuration files shown inside the guides are templates for your own project, not a request to generate every file.
 
 Syntax checks and isolated command checks do not certify behavior in a real agent harness or Azure deployment. Validate adopted examples in your own authorized environment, including their permissions, dependencies, connectivity and failure behavior.
+
+## Repository layout
+
+This README is the index for the repository's reader-facing documentation. Add each new top-level guide to the `Start here` table in the same change.
+
+For every new folder of reader-facing documents, add a `README.md` with a title, a short purpose paragraph, a reading-order sentence, and a `| Guide | What it covers |` table. Link the folder README from this index rather than listing every file in the folder.
+
+The directory trees shown in the guides are examples for your project, not folders in this repository; they do not need READMEs here.
+
+Use relative Markdown links. Put link destinations containing spaces in angle brackets, as in `[Shared foundations](<./Shared foundations.md>)`.
